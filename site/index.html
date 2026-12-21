@@ -47,7 +47,7 @@ h1, h2, h3, #regions button { font-family: Gabarito, -apple-system, system-ui, s
 .hello p { margin-top: 6px; }
 #install { position: absolute; top: calc(env(safe-area-inset-top) + 10px); right: 12px; border-color: currentColor; background: none; color: inherit; font-weight: 600; }
 main { max-width: 680px; margin: 0 auto; padding: 8px 22px calc(env(safe-area-inset-bottom) + 110px); }
-#days { display: flex; gap: 8px; margin: 8px -22px 0; padding: 0 22px; overflow-x: auto; scrollbar-width: none; }
+#days { min-height: 46px; display: flex; gap: 8px; margin: 8px -22px 0; padding: 0 22px; overflow-x: auto; scrollbar-width: none; }
 #days::-webkit-scrollbar { display: none; }
 #filter { display: flex; align-items: center; gap: 12px; min-height: 56px; margin: 12px 0 20px; padding: 0 18px; border: 1px solid var(--line); border-radius: 16px;
   background: var(--card); font: 600 20px Gabarito, -apple-system, system-ui, sans-serif; cursor: pointer; list-style: none; }
@@ -84,6 +84,11 @@ h2.topic { font-size: 28px; line-height: 1.1; margin: 42px 0 8px; color: var(--a
 .story .sources { padding: 0 10px 4px; }
 .meta, .sources { color: var(--muted); font-size: 16px; }
 .sources { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.sources button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font-weight: 600; }
+.wait { margin: 4px 0 34px; }
+.wait i { display: block; height: 24px; margin-bottom: 10px; border-radius: 8px; background: var(--card); }
+.wait i:nth-child(2) { width: 75%; }
+.wait i:nth-child(3) { width: 45%; height: 16px; }
 a { color: var(--accent); display: inline-block; padding: 11px 0; font-weight: 600; text-underline-offset: 3px; }
 #regions { position: fixed; z-index: 1; inset: auto 0 0; background: var(--card); padding: 8px 12px calc(env(safe-area-inset-bottom) + 10px); }
 #regions div { display: flex; gap: 6px; max-width: 656px; margin: 0 auto; }
@@ -149,8 +154,8 @@ dialog.film[open] { display: flex; flex-direction: column; }
 <nav id="regions" aria-label="Bölge"><div></div></nav>
 <main>
   <div id="days" role="group" aria-label="Gün"></div>
-  <details><summary id="filter"></summary><span class="meta">Dokunduğun konu gizlenir.</span><div id="topics" role="group" aria-label="Gösterilen konular"></div></details>
-  <div id="feed" aria-live="polite">Yükleniyor...</div>
+  <details><summary id="filter">Konuları seç</summary><span class="meta">Dokunduğun konu gizlenir.</span><div id="topics" role="group" aria-label="Gösterilen konular"></div></details>
+  <div id="feed" aria-live="polite"><span class="sr">Yükleniyor</span><div class="wait"><i></i><i></i><i></i></div><div class="wait"><i></i><i></i><i></i></div><div class="wait"><i></i><i></i><i></i></div></div>
   <p class="meta">Özetleri yapay zeka hazırlar, hata olabilir.</p>
 </main>
 <dialog id="guide" aria-labelledby="guide-title">
@@ -225,6 +230,7 @@ dialog.film[open] { display: flex; flex-direction: column; }
 <script>
 const REGIONS = { kibris: "Kıbrıs", turkiye: "Türkiye", dunya: "Dünya" };
 const TOPICS = ["Siyaset", "Ekonomi", "Olaylar", "Yaşam", "Spor", "Magazin ve kültür", "Bilim ve teknoloji", "Diğer"];
+const LABELS = { "Diğer": "Köşe yazıları ve diğer" }; // the data keeps the short name
 const $ = id => document.getElementById(id);
 const hidden = new Set(JSON.parse(localStorage.getItem("hidden") || "[]"));
 let region = "kibris", day, days = [], digest, latest;
@@ -248,7 +254,7 @@ const clock = date => format(date, { day: "numeric", month: "long", hour: "2-dig
 
 function sources(item) {
   const node = el("div", "", "sources");
-  const seen = {};
+  const seen = {}, first = [], again = [];
   for (const link of item.links) {
     const count = seen[link.source] = (seen[link.source] || 0) + 1;
     const a = el("a", count > 1 ? `${link.source} ${count}` : link.source);
@@ -256,7 +262,15 @@ function sources(item) {
     a.title = link.title;
     a.target = "_blank";
     a.rel = "noopener";
-    node.append(a);
+    (count > 1 ? again : first).push(a);
+  }
+  // Four different sites at most, the rest open with one tap.
+  const shown = first.slice(0, 4), rest = [...first.slice(4), ...again];
+  node.append(...shown);
+  if (rest.length) {
+    const more = el("button", `+${rest.length} link daha`);
+    more.onclick = () => { more.replaceWith(...rest); rest[0].focus(); };
+    node.append(more);
   }
   node.append(el("span", clock(item.date)));
   return node;
@@ -302,7 +316,7 @@ function render() {
   $("days").hidden = days.length < 2;
   $("days").replaceChildren(...days.map((d, i) =>
     button(i ? format(d, { day: "numeric", month: "short", weekday: "short" }) : "Son özet", d === day, () => open(d))));
-  $("topics").replaceChildren(...TOPICS.map(topic => button(topic, !hidden.has(topic), () => {
+  $("topics").replaceChildren(...TOPICS.map(topic => button(LABELS[topic] || topic, !hidden.has(topic), () => {
     hidden.has(topic) ? hidden.delete(topic) : hidden.add(topic);
     localStorage.setItem("hidden", JSON.stringify([...hidden]));
     render();
@@ -317,7 +331,7 @@ function render() {
     ...fresh.slice(0, 5).map(lead),
     ...TOPICS.flatMap(topic => {
       const group = fresh.slice(5).filter(c => c.topic === topic);
-      return group.length ? [el("h2", topic, "topic"), ...group.map(row)] : [];
+      return group.length ? [el("h2", LABELS[topic] || topic, "topic"), ...group.map(row)] : [];
     }),
     ...(south.length ? [el("h2", "Güney Kıbrıs", "topic"), ...south.map(row)] : []),
     ...(stale.length ? [el("h2", "Dünden kalanlar", "topic"), ...stale.map(row)] : []),
