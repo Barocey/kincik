@@ -42,9 +42,10 @@ h1, h2, h3, #regions button { font-family: Gabarito, -apple-system, system-ui, s
 .sky svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sun { animation: rise 1.5s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes rise { from { transform: translateY(120px); } }
-.hello { position: relative; padding: calc(env(safe-area-inset-top) + 38px) 22px 0; }
+.hello { position: relative; padding: calc(env(safe-area-inset-top) + 44px) 22px 0; }
 .hello h1 { font-size: min(42px, calc((100vw - 192px) * .2)); /* the longest greeting stays clear of the button on small phones */ line-height: 1; letter-spacing: -.02em; }
-.hello p { margin-top: 6px; }
+.hello p { margin-top: 2px; }
+.hello .brand { position: absolute; top: calc(env(safe-area-inset-top) + 8px); margin: 0; font: 700 20px/1.2 Gabarito, -apple-system, system-ui, sans-serif; }
 #install { position: absolute; top: calc(env(safe-area-inset-top) + 10px); right: 12px; border-color: currentColor; background: none; color: inherit; font-weight: 600; }
 main { max-width: 680px; margin: 0 auto; padding: 8px 22px calc(env(safe-area-inset-bottom) + 110px); }
 #days { min-height: 46px; display: flex; gap: 8px; margin: 8px -22px 0; padding: 0 22px; overflow-x: auto; scrollbar-width: none; }
@@ -148,7 +149,7 @@ dialog.film[open] { display: flex; flex-direction: column; }
   <svg data-sky="dunya" viewBox="0 0 390 250" preserveAspectRatio="xMidYMax slice" aria-hidden="true" hidden><rect width="390" height="250" fill="#1a2a66"/><g fill="#fff"><circle cx="210" cy="40" r="1.500"/><circle cx="262" cy="74" r="1"/><circle cx="352" cy="36" r="1.500"/><circle cx="236" cy="104" r="1"/><circle cx="32" cy="130" r="1.500"/><circle cx="120" cy="122" r="1"/><circle cx="368" cy="96" r="1"/></g>
 <circle class="sun" cx="300" cy="126" r="36" fill="#ffc94d"/><clipPath id="globe"><circle cx="195" cy="420" r="275"/></clipPath><circle cx="195" cy="420" r="275" fill="#3f7fe0"/>
 <g clip-path="url(#globe)" fill="#8fd0a5"><path d="M128 158l26-12 22 6 12-8 20 4 8 12-12 10-14-2-6 12-18 6-10 12-18-6-14-14z"/><path d="M148 204l34-6 28 8 20 18 6 26H168l-8-22-16-10z"/><path d="M214 152l44-6 48 14 46 26 32 34v30h-76l-10-24-22-8-16 14-18-26-24-8-14-22z"/><path d="M0 214l30-20 34-10 12 14-16 18-8 34H0z"/></g></svg>
-  <div class="hello"><h1 id="hello">Günaydın</h1><p id="date"></p></div>
+  <div class="hello"><p class="brand">Kincik</p><h1 id="hello">Günaydın</h1><p id="date"></p></div>
   <button id="install" hidden>Ana ekrana ekle</button>
 </header>
 <nav id="regions" aria-label="Bölge"><div></div></nav>
