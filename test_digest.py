@@ -77,13 +77,32 @@ assert notify.pick({"cards": cards}) == cards[:1]
 digest.BATCH = 2
 digest.label = lambda stories: {}  # the lite model is down: the old order stays
 answers = [[{**base, "stories": [1], "card": 0, "stale": True}, {**base, "stories": [2], "card": 0}]]
-digest.ask = lambda prompt: answers.pop() if answers else (_ for _ in ()).throw(RuntimeError("limit"))
+digest.time.sleep = lambda seconds: None
+digest.BRIEF_TIME = 0  # the lite model is down too
+digest.ask = lambda prompt, *lite: answers.pop() if answers else (_ for _ in ()).throw(RuntimeError("limit"))
 yesterday = {"to": (NOW - timedelta(days=1)).isoformat(timespec="seconds"), "cards": [digest.plain_card(story("old"))]}
 status = {}
 made = digest.make_digest(NOW, [story("a"), story("old"), story("b"), story("c"), story("x", 40)],
                           {"2026-12-12": yesterday}, status)
 assert [urls(c) for c in made["cards"]] == [["b"], ["c"], ["a"]]
 assert status["Gemini"]["error"] == "RuntimeError: limit"
+
+# The lite model writes what is left: it is asked again after a failure, joins the same event, and what it skips stays plain.
+digest.BRIEF_TIME = 60
+konya = {"summary": "s", "region": "turkiye", "topic": "Olaylar", "guney": True}
+replies = [RuntimeError("503"), [{**konya, "n": 1, "title": "Konya'da 5 katlı bina çöktü"}, {**konya, "n": 1, "title": "again"},
+                                 {**konya, "n": 2, "title": "Konya'da 5 katlı bina çöktü: 2 yaralı"}, {**konya, "n": 9, "title": "?"}]]
+def lite(prompt, *rest):
+    if not rest:
+        raise RuntimeError("limit")  # the better models are used up
+    reply = replies.pop(0)
+    if isinstance(reply, Exception):
+        raise reply
+    return reply
+digest.ask = lite
+made_lite = digest.make_digest(NOW, [story("k"), story("m"), story("n")], {"2026-12-12": yesterday}, {})
+assert sorted((urls(c), c["region"], c["summary"], c["guney"]) for c in made_lite["cards"]) == [
+    (["k", "m"], "turkiye", "s", False), (["n"], "kibris", "", False)] and not replies
 
 # Labelled stories go one region per batch, sorted by topic; unlabelled ones come last.
 labels = {"a": ("dunya", "Spor"), "b": ("kibris", "Spor"), "c": ("kibris", "Siyaset"), "d": ("dunya", "Siyaset")}
@@ -99,18 +118,18 @@ assert not cards[1]["guney"]
 
 # Late stories: each once, newest first, and a new morning digest starts the list again.
 morning = {"2026-12-13": {"to": (NOW - timedelta(hours=2)).isoformat(), "cards": [digest.plain_card(story("used"))]}}
-latest.ask = lambda prompt, schema, models: [{"n": 1, "title": "", "summary": "s", "region": "kibris", "topic": "Spor", "guney": True},
+digest.ask = lambda prompt, schema, models: [{"n": 1, "title": "", "summary": "s", "region": "kibris", "topic": "Spor", "guney": True},
                                              {"n": 1, "title": "x", "summary": "", "region": "dunya", "topic": "Spor", "guney": True},
                                              {"n": 2, "title": "B", "summary": "", "region": "dunya", "topic": "Spor", "guney": True}]
 late = latest.update([story("n1"), story("used"), story("n2", 3)], morning, {"from": "old", "cards": [{"links": []}]})
 assert [(urls(c), c["title"], c["guney"]) for c in late["cards"]] == [(["n1"], "tn1", True), (["n2"], "B", False)]
 crash = {"title": "Lefkoşa-Gazimağusa Yolunda Kaza: 1 Ölü, 5 Yaralı", "region": "kibris"}
-assert latest.same_event(crash, {"title": "Lefkoşa-Gazimağusa yolundaki kazada 1 ölü, 5 yaralı", "region": "kibris"})
-assert not latest.same_event(crash, {**crash, "region": "dunya"})
-assert not latest.same_event(crash, {"title": "Lefkoşa'da yangın: 2 yaralı", "region": "kibris"})
+assert digest.same_event(crash, {"title": "Lefkoşa-Gazimağusa yolundaki kazada 1 ölü, 5 yaralı", "region": "kibris"})
+assert not digest.same_event(crash, {**crash, "region": "dunya"})
+assert not digest.same_event(crash, {"title": "Lefkoşa'da yangın: 2 yaralı", "region": "kibris"})
 two = latest.merge([{**crash, "summary": "", "date": "1", "links": ["a"]}, {**crash, "summary": "s", "date": "2", "links": ["b"]}])
 assert [(c["links"], c["summary"], c["date"]) for c in two] == [(["a", "b"], "s", "2")]
-latest.ask = lambda prompt, schema, models: (_ for _ in ()).throw(AssertionError("asked for nothing"))
+digest.ask = lambda prompt, schema, models: (_ for _ in ()).throw(AssertionError("asked for nothing"))
 assert latest.update([story("n1"), story("used")], morning, late) is late
 
 # A busy Gemini is asked again, until the time is up.
@@ -122,7 +141,7 @@ def busy(prompt):
         raise reply
     return reply
 digest.ask = busy
-assert digest.ask_patiently("", digest.time.monotonic() + 99) == [] and not replies
+assert digest.ask_patiently("", digest.time.monotonic() + 999) == [] and not replies
 replies = [RuntimeError("x: 503 busy"), []]
 try:
     digest.ask_patiently("", 0)
