@@ -89,7 +89,7 @@ assert status["Gemini"]["error"] == "RuntimeError: limit"
 
 # The lite model writes what is left: it is asked again after a failure, joins the same event, and what it skips stays plain.
 digest.BRIEF_TIME = 60
-konya = {"summary": "s", "region": "turkiye", "topic": "Olaylar", "guney": True}
+konya = {"summary": "s", "importance": 3, "region": "turkiye", "topic": "Olaylar", "guney": True}
 replies = [RuntimeError("503"), [{**konya, "n": 1, "title": "Konya'da 5 katlı bina çöktü"}, {**konya, "n": 1, "title": "again"},
                                  {**konya, "n": 2, "title": "Konya'da 5 katlı bina çöktü: 2 yaralı"}, {**konya, "n": 9, "title": "?"}]]
 def lite(prompt, *rest):
@@ -100,7 +100,15 @@ def lite(prompt, *rest):
         raise reply
     return reply
 digest.ask = lite
-made_lite = digest.make_digest(NOW, [story("k"), story("m"), story("n")], {"2026-12-12": yesterday}, {})
+status = {}
+made_lite = digest.make_digest(NOW, [story("k"), story("m"), story("n")], {"2026-12-12": yesterday}, status)
+assert made_lite["cards"][0]["importance"] == 3 and status["Gemini"]["last_ok"] is None  # one story stayed plain
+replies = [[{**konya, "n": 1, "title": "Bir"}]]
+digest.make_digest(NOW, [story("k")], {"2026-12-12": yesterday}, status)
+assert status["Gemini"]["last_ok"] == NOW.isoformat() and not broken_note(status, NOW)
+replies = []
+assert "25 Aralık Cuma, 26 Aralık Cumartesi" in digest.calendar(datetime(2026, 12, 23, 21, 30, tzinfo=timezone.utc))
+assert "23 Aralık Çarşamba 2026 22:51" in digest.story_line(1, {**story("a"), "date": "2026-12-23T19:51:16+00:00"})
 assert sorted((urls(c), c["region"], c["summary"], c["guney"]) for c in made_lite["cards"]) == [
     (["k", "m"], "turkiye", "s", False), (["n"], "kibris", "", False)] and not replies
 
@@ -118,9 +126,9 @@ assert not cards[1]["guney"]
 
 # Late stories: each once, newest first, and a new morning digest starts the list again.
 morning = {"2026-12-13": {"to": (NOW - timedelta(hours=2)).isoformat(), "cards": [digest.plain_card(story("used"))]}}
-digest.ask = lambda prompt, schema, models: [{"n": 1, "title": "", "summary": "s", "region": "kibris", "topic": "Spor", "guney": True},
-                                             {"n": 1, "title": "x", "summary": "", "region": "dunya", "topic": "Spor", "guney": True},
-                                             {"n": 2, "title": "B", "summary": "", "region": "dunya", "topic": "Spor", "guney": True}]
+digest.ask = lambda prompt, schema, models: [{"n": 1, "title": "", "summary": "s", "region": "kibris", "topic": "Spor", "importance": 9, "guney": True},
+                                             {"n": 1, "title": "x", "summary": "", "region": "dunya", "topic": "Spor", "importance": 9, "guney": True},
+                                             {"n": 2, "title": "B", "summary": "", "region": "dunya", "topic": "Spor", "importance": 9, "guney": True}]
 late = latest.update([story("n1"), story("used"), story("n2", 3)], morning, {"from": "old", "cards": [{"links": []}]})
 assert [(urls(c), c["title"], c["guney"]) for c in late["cards"]] == [(["n1"], "tn1", True), (["n2"], "B", False)]
 crash = {"title": "Lefkoşa-Gazimağusa Yolunda Kaza: 1 Ölü, 5 Yaralı", "region": "kibris"}
