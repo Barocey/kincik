@@ -186,6 +186,41 @@ def build_prompt(batch, cards, yesterday, now):
     return "\n".join(lines)
 
 
+def lower(text):
+    return text.replace("I", "ı").replace("İ", "i").lower()
+
+
+DATE = re.compile(rf"\b(\d{{1,2}}) ({'|'.join(MONTHS)})( \d{{4}})? ({'|'.join(WEEKDAYS)})\b", re.IGNORECASE)
+
+
+def fix_dates(text, stories):
+    """Correct "29 Aralık Pazartesi" when that day is not a Monday. The models sometimes count wrong."""
+    source = lower(" ".join(s["title"] + " " + s["summary"] for s in stories))
+    near = datetime.fromisoformat(max(s["date"] for s in stories)).astimezone(TZ).replace(tzinfo=None)
+
+    def fix(match):
+        number, month, year, weekday = match.groups()
+        m, w = [lower(x) for x in MONTHS].index(lower(month)) + 1, [lower(x) for x in WEEKDAYS].index(lower(weekday))
+        try:
+            years = [int(year)] if year else [near.year - 1, near.year, near.year + 1]
+            day = min((datetime(y, m, int(number)) for y in years), key=lambda x: abs(x - near))
+        except ValueError:  # no such day
+            return match[0]
+        if day.weekday() == w:
+            return match[0]
+        dated = re.search(rf"\b0?{number}(\s+{lower(month)}|[./]0?{m}\b)", source)
+        named = re.search(rf"\b{lower(weekday)}(?!tesi|rtesi)", source)
+        if named and not dated:  # the site wrote only "pazartesi", so the number is the model's mistake
+            day += timedelta(days=(w - day.weekday() + 3) % 7 - 3)  # the nearest such day
+            fixed = f"{day.day} {MONTHS[day.month - 1]}{f' {day.year}' if year else ''} {weekday}"
+        else:
+            fixed = f"{number} {month}{year or ''}"
+        print(f"Date fixed: {match[0]} -> {fixed}")
+        return fixed
+
+    return DATE.sub(fix, text)
+
+
 def make_card(stories, **fields):
     return {**fields, "date": max(s["date"] for s in stories),
             "links": [{"url": s["link"], "source": s["source"], "title": s["title"]} for s in stories]}
@@ -199,7 +234,8 @@ def apply(answer, batch, cards):
         stories = [free.pop(n) for n in new["stories"] if n in free]
         if not stories:
             continue
-        card = make_card(stories, title=new["title"].strip() or stories[0]["title"], summary=new["summary"].strip(),
+        card = make_card(stories, title=fix_dates(new["title"].strip(), stories) or stories[0]["title"],
+                         summary=fix_dates(new["summary"].strip(), stories),
                          region=new["region"], topic=new["topic"], importance=min(5, max(1, new["importance"])), stale=new["stale"],
                          guney=new["region"] == "kibris" and bool(new.get("guney")))
         if 1 <= new["card"] <= ready:
@@ -262,7 +298,8 @@ def brief(stories):
     for x in answer:
         story = free.pop(x.get("n"), None)
         if story:
-            cards.append(make_card([story], title=x["title"].strip() or story["title"], summary=x["summary"].strip(),
+            cards.append(make_card([story], title=fix_dates(x["title"].strip(), [story]) or story["title"],
+                                   summary=fix_dates(x["summary"].strip(), [story]),
                                    region=x["region"], topic=x["topic"], importance=min(4, max(1, x["importance"])),
                                    guney=x["region"] == "kibris" and x["guney"]))
     return cards

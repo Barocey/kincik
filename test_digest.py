@@ -112,6 +112,19 @@ assert "23 Aralık Çarşamba 2026 22:51" in digest.story_line(1, {**story("a"),
 assert sorted((urls(c), c["region"], c["summary"], c["guney"]) for c in made_lite["cards"]) == [
     (["k", "m"], "turkiye", "s", False), (["n"], "kibris", "", False)] and not replies
 
+# A weekday that does not fit its date: the site's own words decide which of the two is wrong.
+def fixed(text, source, date="2026-12-24T15:00:00+00:00"):
+    return digest.fix_dates(text, [{"title": "", "summary": source, "date": date}])
+assert fixed("29 Aralık Pazartesi gününden", "PAZARTESİ gününden itibaren") == "28 Aralık Pazartesi gününden"
+assert fixed("26 Aralık Cuma günü", "Cuma günü saat 19.00") == "25 Aralık Cuma günü"
+assert fixed("29 Aralık Pazartesi günü", "29 Aralık pazartesi") == "29 Aralık günü"
+assert fixed("29 Aralık Pazartesi günü", "29.12.2026 pazartesi") == "29 Aralık günü"
+assert fixed("26 Aralık Cuma günü", "cumartesi") == "26 Aralık günü"
+assert fixed("1 Ocak Perşembe", "perşembe") == "31 Aralık Perşembe"
+assert fixed("2 Ocak 2027 Cuma", "cuma") == "1 Ocak 2027 Cuma"
+for right in ("28 Aralık Pazartesi", "1 Ocak Cuma", "31 Kasım Pazar", "24 Aralık'ta, Cuma"):
+    assert fixed(right, "pazartesi cuma pazar") == right
+
 # Labelled stories go one region per batch, sorted by topic; unlabelled ones come last.
 labels = {"a": ("dunya", "Spor"), "b": ("kibris", "Spor"), "c": ("kibris", "Siyaset"), "d": ("dunya", "Siyaset")}
 assert [[s["link"] for s in b] for b in digest.by_region([story(x) for x in "abcde"], labels)] == [["c", "b"], ["d", "a"], ["e"]]
