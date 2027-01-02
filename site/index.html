@@ -154,6 +154,7 @@ dialog.film[open] { display: flex; flex-direction: column; }
 </header>
 <nav id="regions" aria-label="Bölge"><div></div></nav>
 <main>
+  <p id="offline" class="meta" role="status" hidden>İnternet yok. En son kaydedilen haberleri okuyorsun.</p>
   <div id="days" role="group" aria-label="Gün"></div>
   <details><summary id="filter">Konuları seç</summary><span class="meta">Dokunduğun konu gizlenir.</span><div id="topics" role="group" aria-label="Gösterilen konular"></div></details>
   <div id="feed" aria-live="polite"><span class="sr">Yükleniyor</span><div class="wait"><i></i><i></i><i></i></div><div class="wait"><i></i><i></i><i></i></div><div class="wait"><i></i><i></i><i></i></div></div>
@@ -368,14 +369,22 @@ async function start() {
 }
 
 // An app on the iPhone home screen stays in memory overnight, so look for a new digest on return.
-document.addEventListener("visibilitychange", async () => {
+async function refresh() {
   if (document.hidden) return;
   const newest = await get("days/index.json").catch(() => days);
   if (newest[0] !== days[0]) return start();
   latest = await get("latest.json").catch(() => latest);
   if (day === days[0]) render();
-});
+}
+document.addEventListener("visibilitychange", refresh);
 start();
+
+// sw.js keeps the last news on the phone, so the page also opens without internet.
+navigator.serviceWorker?.register("sw.js");
+const showOffline = () => { $("offline").hidden = navigator.onLine; };
+addEventListener("offline", showOffline);
+addEventListener("online", () => { showOffline(); refresh(); });
+showOffline();
 
 // Android browsers can add the app with one tap. Apple gives websites no such button, so iPhones get the steps.
 // The link to share is this page with #ekle at the end: it opens the guide by itself.
